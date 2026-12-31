@@ -3,6 +3,7 @@ import pathlib
 import sqlite3
 import tempfile
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -38,18 +39,23 @@ class WebhookTest(unittest.TestCase):
     def deliver(self, header, body=BODY, apply=add_to_ledger):
         return handle(self.db, SECRET, header, body, apply, now=float(NOW))
 
-    def test_ten_deliveries_at_once_charge_once(self):
+    def ten_at_once(self):
         # Each call opens its own connection, so only the database can stop a repeat.
         together = threading.Barrier(10)
 
+        def slow_charge(conn, event):
+            time.sleep(0.05)  # keeps the race open, so code that looks first is caught every time
+            add_to_ledger(conn, event)
+
         def worker(_):
             together.wait()
-            return self.deliver(header())
+            return self.deliver(header(), apply=slow_charge)
 
         with ThreadPoolExecutor(10) as pool:
-            applied = list(pool.map(worker, range(10)))
+            return list(pool.map(worker, range(10)))
 
-        self.assertEqual(applied.count(True), 1)
+    def test_ten_deliveries_at_once_charge_once(self):
+        self.assertEqual(self.ten_at_once().count(True), 1)
         self.assertEqual(self.ledger(), [27500])
 
     def test_a_crash_after_the_charge_leaves_nothing_and_the_retry_works(self):
@@ -79,6 +85,7 @@ class WebhookTest(unittest.TestCase):
             "signature is not hex": (f"t={NOW},v1=\u00e9", BODY),
             "event without an id": (header(no_id), no_id),
             "body is a list": (header(b"[]"), b"[]"),
+            "id is a number": (header(b'{"id": 1}'), b'{"id": 1}'),
             "time changed after signing": (header(timestamp=NOW - 301).replace(str(NOW - 301), str(NOW)), BODY),
             "absurd timestamp": ("t=" + "9" * 310 + ",v1=aa", BODY),
             "undecodable header byte": (f"t={NOW},v1=\udce9", BODY),

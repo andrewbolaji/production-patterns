@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Production Patterns: take out one rule, see what breaks</title>
+<meta name="description" content="Three backend failures you can switch on and off. Every result was recorded by running the real code.">
+<meta property="og:title" content="Take out one rule. See what breaks.">
+<meta property="og:description" content="Three backend failures you can switch on and off, recorded from real runs.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://andrewbolaji.github.io/production-patterns/">
+<meta property="og:image" content="https://andrewbolaji.github.io/production-patterns/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b0f0d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f0d'/%3E%3Crect x='6' y='11' width='10' height='10' rx='2' fill='%231b5e40' stroke='%235fd39a'/%3E%3Crect x='18' y='11' width='8' height='10' rx='2' fill='none' stroke='%235b6a62'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400..500&family=Geist:wght@400;500;600&family=Geist+Mono&display=swap">
+<style>
+:root{--bg:#0b0f0d;--card:#101412;--hi:#eef1ec;--fg:#c3cbc5;--dim:#98a29b;--line:rgba(238,241,236,.12);--line-2:rgba(238,241,236,.26);
+--good:#7be0ad;--good-bg:#143a2a;--good-line:#2f7a57;--bad:#ff9dbb;--bad-bg:#43182a;--bad-line:#a33a60;
+--serif:"Newsreader",Georgia,serif;--sans:"Geist",ui-sans-serif,-apple-system,"Segoe UI",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--fg);font:400 17px/1.55 var(--sans);-webkit-font-smoothing:antialiased;
+background:radial-gradient(circle,rgba(238,241,236,.12) .8px,transparent 1.1px) 0 0/22px 22px}
+h1,h2,h3,p,ul,fieldset,pre,dl,dd{margin:0;padding:0;border:0}
+ul{list-style:none}
+a{color:var(--hi);text-underline-offset:4px;text-decoration-thickness:1px;text-decoration-color:var(--line-2)}
+a:hover{text-decoration-color:currentColor}
+:focus-visible{outline:2px solid var(--good);outline-offset:3px;border-radius:4px}
+h1,h2{font-family:var(--serif);font-weight:430;color:var(--hi);letter-spacing:-.022em;text-wrap:balance}
+h1{font-size:clamp(40px,4.6vw,66px);line-height:1.04}
+h2{font-size:clamp(29px,2.6vw,38px);line-height:1.12}
+.wrap{width:min(1320px,90%);margin-inline:auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:22px 0;font-size:15.5px}
+.top a{display:inline-flex;align-items:center;min-height:44px}
+.top a:first-child{font-weight:600;text-decoration:none}
+.intro{padding:34px 0 60px;display:grid;gap:18px}
+.intro p{max-width:60ch;font-size:19px}
+.case{display:grid;grid-template-columns:5fr 7fr;gap:28px 64px;padding:60px 0;border-top:1px solid var(--line);align-items:start}
+.say{display:grid;gap:16px;min-width:0}
+.pick{display:flex;flex-wrap:wrap;width:fit-content;max-width:100%;border:1px solid var(--line-2);border-radius:9px;background:var(--bg);padding:3px}
+.pick label{position:relative;cursor:pointer}
+.pick input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.pick span{display:flex;align-items:center;min-height:42px;padding:0 17px;border-radius:6px;color:var(--fg);font-size:16px;font-weight:500;transition:background-color .2s,color .2s}
+.pick label:hover span{color:var(--hi)}
+.pick input:checked+span{background:#29312d;color:var(--hi);box-shadow:inset 0 0 0 1px}
+.pick.rule input:checked+span{background:var(--good-bg);color:var(--good)}
+.pick.rule label:last-child input:checked+span{background:var(--bad-bg);color:var(--bad)}
+.pick input:focus-visible+span{outline:2px solid var(--hi);outline-offset:1px}
+.how{min-height:3.1em}
+.code{border:1px solid var(--line);border-radius:10px;background:#0a0d0c;overflow:hidden}
+.code pre{padding:15px 17px;font:400 13.5px/1.6 var(--mono);color:#dfe5e0;white-space:pre-wrap;overflow-wrap:anywhere}
+.code s{color:var(--bad);text-decoration-thickness:1.5px}
+.code a{display:block;padding:9px 17px;border-top:1px solid var(--line);font-size:14.5px;color:var(--fg)}
+.stage{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:28px;display:grid;gap:24px;min-width:0}
+.ten{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.ten li{display:grid;gap:3px;border:1px solid var(--line);border-radius:10px;padding:13px 14px;color:var(--dim);font-size:15px;min-height:74px;align-content:center}
+.ten b{font-weight:600;font-size:17px;color:var(--dim)}
+.ten .hit{border-color:var(--good-line);background:var(--good-bg);color:var(--fg)}
+.ten .hit b{color:var(--hi)}
+.off .ten .hit{border-color:var(--bad-line);background:var(--bad-bg)}
+.sum{display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-top:1px solid var(--line);padding-top:20px}
+.sum strong{font:430 clamp(38px,4vw,56px)/1 var(--serif);color:var(--hi);letter-spacing:-.02em;font-variant-numeric:lining-nums}
+.verdict{border-radius:10px;padding:14px 17px;color:var(--good);background:var(--good-bg);font-weight:500}
+.verdict.no{color:var(--bad);background:var(--bad-bg)}
+.verdict small{display:block;margin-top:3px;color:var(--fg);font:400 14.5px/1.5 var(--sans)}
+table{width:100%;border-collapse:separate;border-spacing:0 8px;margin:-8px 0}
+th{text-align:left;font-weight:500;font-size:15.5px;color:var(--fg);padding:0 12px 0 0}
+thead th{color:var(--dim);font-size:14.5px;padding-bottom:0}
+td{width:31%;padding:0 0 0 8px}
+td i{display:flex;align-items:center;min-height:52px;padding:0 14px;border:1px solid var(--line);border-radius:10px;font-style:normal;color:var(--dim);font-size:15.5px}
+td i.see{border-color:var(--good-line);background:var(--good-bg);color:var(--hi);font-weight:600;font-size:17px}
+td i.leak{border-color:var(--bad-line);background:var(--bad-bg);color:var(--hi);font-weight:600;font-size:17px}
+.reads{display:grid;gap:14px}
+.reads>div{display:grid;gap:7px}
+.reads dt{color:var(--dim);font-size:15px}
+.reads dd{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:62px;padding:8px 20px;border:1px solid var(--line-2);border-radius:11px;color:var(--hi)}
+.reads code{font:400 16px/1.4 var(--mono);overflow-wrap:anywhere}
+.reads strong{font-weight:600;white-space:nowrap}
+.reads .g{background:var(--good-bg);border-color:var(--good-line)}
+.reads .r{background:var(--bad-bg);border-color:var(--bad-line)}
+.checks{padding:64px 0 72px;border-top:1px solid var(--line);display:grid;gap:30px}
+.lists{display:grid;grid-template-columns:repeat(3,1fr);gap:36px 48px}
+h3{color:var(--hi);font-weight:600;font-size:17px;margin-bottom:12px}
+.lists li{position:relative;padding:5px 0 5px 26px;font-size:15.5px;line-height:1.45}
+.lists li::before{content:"";position:absolute;left:3px;top:11px;width:11px;height:6px;border:solid var(--good);border-width:0 0 2px 2px;transform:rotate(-45deg)}
+.lists li::first-letter{text-transform:uppercase}
+.cover div{padding:5px 0 13px;font-size:15.5px}
+.cover p{display:flex;justify-content:space-between;gap:12px;color:var(--hi)}
+.cover u{display:block;height:6px;margin-top:8px;border-radius:3px;background:#242b28;overflow:hidden}
+.cover u::before{content:"";display:block;height:100%;width:var(--p);background:var(--good)}
+.cover>p{display:block;color:var(--fg);font-size:15.5px;line-height:1.5}
+footer{border-top:1px solid var(--line);padding:24px 0 44px;font-size:15.5px}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 28px}
+@media (prefers-reduced-motion:no-preference){.play li,.play tbody i{animation:in .34s both cubic-bezier(.2,.75,.2,1);animation-delay:calc(var(--n)*38ms)}@keyframes in{from{opacity:.15;transform:translateY(5px)}}}
+@media (max-width:960px){.case{grid-template-columns:minmax(0,1fr);gap:16px;padding:48px 0}.say{display:contents}.how{min-height:0}.code{order:2}.stage{margin-top:6px}.lists{grid-template-columns:1fr 1fr}}
+@media (max-width:620px){.intro{padding:16px 0 44px}.stage{padding:18px;border-radius:14px}.ten{grid-template-columns:repeat(2,1fr);gap:8px}.ten li{min-height:46px;padding:6px 12px;grid-template-columns:1fr auto;align-items:center;font-size:14.5px}.ten b{font-size:15px}.pick:not(.rule){display:grid;grid-template-columns:1fr 1fr;width:100%}.lists{grid-template-columns:1fr}
+.pick span{padding:0 13px;font-size:15.5px}th{font-size:14.5px;line-height:1.3}td i{padding:0 10px;font-size:15px}td i.see,td i.leak{font-size:15.5px}.sum{flex-direction:column;gap:8px}.reads dd{padding:8px 14px}.reads code{font-size:14.5px}}
+</style>
+</head>
+<body>
+<header class="wrap top"><a href="https://github.com/andrewbolaji/production-patterns">Production Patterns</a><a href="https://github.com/andrewbolaji/production-patterns">Code on GitHub</a></header>
+<main class="wrap">
+<div class="intro">
+<h1>Take out one rule. See&nbsp;what breaks.</h1>
+<p>Three backend failures that are easy to miss. Switch a rule off to see what it was stopping. Every result here was recorded by running the real code.</p>
+</div>
+<div id="cases"><noscript><p>This page needs JavaScript. The same examples and their checks are in the <a href="https://github.com/andrewbolaji/production-patterns">README on GitHub</a>.</p></noscript></div>
+<section class="checks" id="checks" aria-labelledby="ch"></section>
+</main>
+<footer><div class="wrap"><span>Built by <a href="https://andrewbolaji.com">Andrew Bolaji</a></span><span id="built"></span></div></footer>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const REPO = 'https://github.com/andrewbolaji/production-patterns';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const usd = (cents, digits = 2) => (cents / 100).toLocaleString('en-US', {style:'currency', currency:'USD', minimumFractionDigits:digits, maximumFractionDigits:digits});
+const pick = (name, legend, options, on, cls = '') => `<fieldset class="pick ${cls}" aria-label="${legend}">` +
+  options.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"${v === on ? ' checked' : ''}><span>${t}</span></label>`).join('') + '</fieldset>';
+const verdict = (good, text) => `<p class="verdict${good ? '' : ' no'}">${text}</p>`;
+
+const CASES = {
+  webhook: {
+    title: 'One payment message, sent ten times at once',
+    text: 'Payment providers resend a message when they are not sure it arrived. Here ten workers get the same one at once, and saving the charge takes 50 ms.',
+    on: 'The database claims the message ID and saves the charge in one transaction, so only one worker can win.',
+    off: 'Each worker looks the ID up first, then saves the charge. They can all look before anyone has saved.',
+    draw(run) {
+      const {applied, ledger} = run.webhook, total = ledger.reduce((a, b) => a + b, 0);
+      return `<ul class="ten">${applied.map((hit, i) => `<li style="--n:${i}" class="${hit ? 'hit' : ''}">Worker ${i + 1}<b>${hit ? usd(ledger[0], 0) : 'No charge'}</b></li>`).join('')}</ul>
+        <div class="sum"><span>Total in the ledger</span><strong>${usd(total)}</strong></div>` +
+        verdict(ledger.length === 1, ledger.length === 1 ? 'The ledger shows one charge.' : `The ledger shows ${ledger.length} charges for one payment.`);
+    }
+  },
+  bids: {
+    title: 'Sealed prices stay sealed',
+    text: 'Two contractors bid without seeing each other\u2019s price. The project owner sees both at the reveal, and no sooner.',
+    on: 'The database checks the reveal date itself, on every read.',
+    off: 'The database trusts the project\u2019s status alone, so marking it revealed too early opens the bids.',
+    extra: ['When', [['open', 'Bidding open'], ['early', 'Opened early'], ['cancelled', 'Cancelled'], ['revealed', 'Reveal day']], 'early'],
+    draw(run, moment) {
+      const seen = run.bids[moment], bids = [['Ann', 1250000], ['Bob', 1190000]];
+      const people = [['ann', 'Ann, bidder'], ['bob', 'Bob, bidder'], ['owner', 'Project owner'], ['table', 'Role that owns the table']];
+      const leak = moment !== 'revealed' && seen.owner.length > 0;
+      return `<table><thead><tr><th scope="col">Who is looking</th>${bids.map(b => `<th scope="col" style="padding-left:8px">${b[0]}\u2019s bid</th>`).join('')}</tr></thead><tbody>${people.map(([id, name], r) =>
+        `<tr><th scope="row">${name}</th>${bids.map(([, cents], c) => { const see = seen[id].includes(cents); return `<td><i style="--n:${r * 2 + c}" class="${see ? (leak && id === 'owner' ? 'leak' : 'see') : ''}">${see ? usd(cents, 0) : 'Sealed'}</i></td>`; }).join('')}</tr>`).join('')}</tbody></table>` +
+        verdict(!leak, leak ? 'The owner reads both prices a day early.' : moment === 'revealed' ? 'The owner sees both prices, on the right day.' : 'Each bidder sees only their own price. The owner sees nothing.');
+    }
+  },
+  trace: {
+    title: 'A failed AI tool call that looks fine',
+    text: 'Many AI agents call tools through a protocol named MCP. When a tool fails, the server still answers 200 OK, and the failure is inside the reply. The replies here are scripted. The client that reads them is real.',
+    on: 'The client reads the reply and marks a failed tool as an error.',
+    off: 'The client stops looking for a failed tool inside a good reply.',
+    extra: ['What the server replies', [['answered', 'Tool worked'], ['refused', 'Tool refused'], ['unknown', 'No such tool'], ['down', 'Server down']], 'refused'],
+    draw(run, reply) {
+      const t = run.trace[reply], bad = t.status === 'ERROR', failed = reply !== 'answered';
+      return `<dl class="reads"><div><dt>What the status code says</dt><dd class="${t.http < 400 ? 'g' : 'r'}"><code>POST /mcp</code><strong>${t.http}${t.http === 200 ? ' OK' : ''}</strong></dd></div>
+        <div><dt>What the trace says</dt><dd class="${bad ? 'r' : 'g'}"><code>tools/call query_ledger</code><strong>${bad ? 'ERROR' : 'No error'}</strong></dd></div>
+        <div><dt>What the reply says</dt><dd><code>${esc(t.said || 'No reply')}</code></dd></div></dl>` +
+        verdict(bad === failed, bad === failed ? (failed ? 'The failure shows up on the dashboard.' : 'A good answer counts as a success.') : 'The failure is counted as a success, and nobody gets an alert.');
+    }
+  }
+};
+
+document.getElementById('cases').innerHTML = Object.entries(CASES).map(([id, c]) => `<section class="case" id="${id}" aria-labelledby="${id}-h">
+  <div class="say"><h2 id="${id}-h">${c.title}</h2><p>${c.text}</p>
+  ${pick(id, 'Rule', [['with', 'Rule on'], ['without', 'Rule off']], 'with', 'rule')}<p class="how"></p>
+  <div class="code"><pre></pre><a href="${REPO}/blob/${D.commit}/${D.rules[id].path}#L${D.rules[id].line}">Read ${D.rules[id].path}</a></div></div>
+  <div class="stage">${c.extra ? pick(id + '-x', ...c.extra) : ''}<div class="out" style="display:grid;gap:24px"></div><div class="said" aria-live="polite"></div></div></section>`).join('');
+
+function show(id, play) {
+  const box = document.getElementById(id), c = CASES[id], r = D.rules[id];
+  const state = box.querySelector(`[name="${id}"]:checked`).value, off = state === 'without';
+  const x = box.querySelector(`[name="${id}-x"]:checked`)?.value, out = box.querySelector('.out');
+  box.classList.toggle('off', off);
+  box.querySelector('.how').textContent = off ? c.off : c.on;
+  box.querySelector('pre').innerHTML = !off ? esc(r.on) : r.off ? esc(r.off) : `<s>${esc(r.on)}</s>`;
+  out.innerHTML = c.draw(D[state], x);
+  const safe = off && !out.querySelector('.verdict.no');
+  const note = !off ? `Its check passes: ${esc(r.check)}` : safe ? `This rule makes no difference here. Try \u201c${c.extra[1].find(o => o[0] === c.extra[2])[1]}\u201d.` : `Its check fails: ${esc(r.failure)}`;
+  out.querySelector('.verdict').insertAdjacentHTML('beforeend', `<small>${note}</small>`);
+  box.querySelector('.said').replaceChildren(out.querySelector('.verdict'));
+  out.classList.remove('play');
+  if (play) { void out.offsetWidth; out.classList.add('play'); }
+}
+for (const id in CASES) {
+  show(id);
+  document.getElementById(id).addEventListener('change', () => show(id, true));
+}
+
+const total = D.python.length + D.database.length;
+const day = new Date(D.built + 'T12:00:00Z').toLocaleDateString('en-US', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'});
+const list = items => `<ul>${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
+document.getElementById('checks').innerHTML = `<h2 id="ch">${total} checks passed before this page was published</h2><div class="lists">
+  <div><h3>Payments and AI tool calls: ${D.python.length}</h3>${list(D.python)}</div>
+  <div><h3>Sealed bids on a real Postgres: ${D.database.length}</h3>${list(D.database)}</div>
+  <div class="cover"><h3>Lines of Python the checks run</h3>${Object.entries(D.cover).map(([f, [a, b]]) => `<div><p><span>${esc(f.split('/')[1])}</span><span>${a} of ${b}</span></p><u style="--p:${100 * a / b}%"></u></div>`).join('')}<p>The sealed bid rules are written in SQL, so line counts do not cover them. Their proof is the list beside this.</p></div></div>`;
+document.getElementById('built').innerHTML = `Recorded ${day} from <a href="${REPO}/commit/${D.commit}">commit ${D.commit.slice(0, 7)}</a>` + (D.run ? `, <a href="${REPO}/actions/runs/${D.run}">see the run</a>` : '');
+</script>
+</body>
+</html>
