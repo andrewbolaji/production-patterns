@@ -34,7 +34,7 @@ class McpTraceTest(unittest.TestCase):
         self.assertEqual(reply["result"]["content"][0]["text"], "scope denied")
         self.assertEqual(self.span().name, "tools/call query_ledger")
         self.assertEqual(self.span().attributes["http.response.status_code"], 200)
-        self.assertEqual(self.span().attributes["error.type"], "tool_error")
+        self.assertEqual(self.span().attributes.get("error.type"), "tool_error")
         self.assertIs(self.span().status.status_code, trace.StatusCode.ERROR)
 
     def test_a_good_answer_is_not_an_error(self):

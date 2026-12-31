@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   python:
+    name: Python tests (${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -23,6 +24,7 @@ jobs:
       - run: python -m unittest -v
 
   postgres:
+    name: Postgres tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

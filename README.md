@@ -7,7 +7,7 @@
 
 Three small, complete examples, written for this repo, of backend rules that are easy to state and easy to get wrong. Each one comes with the test that fails when the rule breaks.
 
-[Sealed bids](sealed_bids/schema.sql) · [Webhooks](idempotent_webhook/processor.py) · [MCP traces](mcp_trace/client.py)
+[**Take out a rule and see what breaks**](https://andrewbolaji.github.io/production-patterns/) · [Sealed bids](sealed_bids/schema.sql) · [Webhooks](idempotent_webhook/processor.py) · [MCP traces](mcp_trace/client.py)
 
 ## Problem
 
